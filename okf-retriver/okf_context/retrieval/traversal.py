@@ -2,10 +2,17 @@ from okf_context.exceptions import ErrorCode, OKFError
 from okf_context.models import GraphNode
 
 
-def traverse(index, concept_id: str, direction: str = "both", depth: int = 1, limit: int = 20) -> list[GraphNode]:
+def traverse(
+    index,
+    concept_id: str,
+    direction: str = "both",
+    depth: int = 1,
+    limit: int = 20,
+    max_depth: int = 2,
+) -> list[GraphNode]:
     if direction not in {"incoming", "outgoing", "both"}:
         raise OKFError("invalid direction")
-    if depth < 0 or depth > 2:
+    if depth < 0 or depth > max_depth:
         raise OKFError("invalid graph depth", ErrorCode.INVALID_GRAPH_DEPTH)
     if limit < 1:
         raise OKFError("invalid limit", ErrorCode.INVALID_LIMIT)

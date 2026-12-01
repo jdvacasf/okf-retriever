@@ -25,7 +25,7 @@ class OKFRetriever:
         return self.service.read_section(section_id)
 
     def traverse_graph(self, **kwargs):
-        return traverse(self.index, **kwargs)
+        return traverse(self.index, max_depth=self.config.max_graph_depth, **kwargs)
 
     def get_context(self, query, max_tokens=None, max_sections=8):
         return build_context(self.service, query, max_tokens or self.config.default_context_tokens, max_sections)

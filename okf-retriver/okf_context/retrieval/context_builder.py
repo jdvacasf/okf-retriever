@@ -1,11 +1,10 @@
 from okf_context.exceptions import ErrorCode, OKFError
+from okf_context.indexing.lexical import normalize
 from okf_context.models import ContextPackage, ContextSection, SearchResult
 from okf_context.parsing.frontmatter import freshness
+from okf_context.parsing.markdown import estimate_tokens
+from .ranking import score_fields
 from .traversal import traverse
-
-
-def estimate_tokens(text: str) -> int:
-    return max(1, len(text.split())) if text.strip() else 0
 
 
 def build_context(service, query: str, max_tokens: int = 4000, max_sections: int = 8) -> ContextPackage:
@@ -15,16 +14,54 @@ def build_context(service, query: str, max_tokens: int = 4000, max_sections: int
         raise OKFError("invalid section limit", ErrorCode.INVALID_LIMIT)
     candidates = service.search_sections(query, limit=service.config.max_search_limit)
     known_sections = {candidate.section_id for candidate in candidates}
-    for candidate in list(candidates[:3]):
-        for node in traverse(service.index, candidate.concept_id, depth=1, limit=service.config.max_graph_results):
-            concept = service.index.concepts.get(node.concept_id)
-            if not concept:
-                continue
-            for section_id in concept.section_ids:
-                if section_id not in known_sections:
+    query_terms = set(normalize(query))
+    neighbor_candidates: list[SearchResult] = []
+    if service.config.max_graph_depth >= 1:
+        for candidate in list(candidates[:3]):
+            for node in traverse(
+                service.index,
+                candidate.concept_id,
+                depth=1,
+                limit=service.config.max_graph_results,
+                max_depth=service.config.max_graph_depth,
+            ):
+                concept = service.index.concepts.get(node.concept_id)
+                if not concept or not service._is_visible(concept):
+                    continue
+                for section_id in concept.section_ids:
+                    if section_id in known_sections:
+                        continue
                     section = service.index.sections[section_id]
-                    candidates.append(SearchResult(concept.concept_id, concept.path, candidate.score * 0.1, section_id, concept.title, section.heading, [], section.content[:service.config.snippet_chars], freshness(concept.stale_after), concept.verified, concept.status))
+                    query_score, matched, breakdown = score_fields(
+                        query,
+                        {
+                            "title": concept.title or "",
+                            "heading": " ".join(section.heading_path),
+                            "tags": " ".join(concept.tags),
+                            "body": section.content,
+                        },
+                        query_terms=query_terms,
+                    )
+                    neighbor_score = query_score * 0.5 + candidate.score * 0.1
+                    neighbor_candidates.append(
+                        SearchResult(
+                            concept.concept_id,
+                            concept.path,
+                            neighbor_score,
+                            section_id,
+                            concept.title,
+                            section.heading,
+                            matched,
+                            section.content[:service.config.snippet_chars],
+                            freshness(concept.stale_after),
+                            concept.verified,
+                            concept.status,
+                            breakdown,
+                        )
+                    )
                     known_sections.add(section_id)
+    neighbor_candidates.sort(key=lambda item: (-item.score, item.section_id or ""))
+    candidates.extend(neighbor_candidates)
     selected: list[ContextSection] = []
     seen_content: set[str] = set()
     used = 0
