@@ -4,6 +4,7 @@ from pathlib import Path
 
 from okf_context import OKFContextConfig, OKFContextIndex, OKFRetriever
 from okf_context.exceptions import ErrorCode, OKFError
+from okf_context.tools import create_okf_tools
 
 
 class RetrievalHardeningTests(unittest.TestCase):
@@ -33,6 +34,10 @@ class RetrievalHardeningTests(unittest.TestCase):
         retriever = OKFRetriever(OKFContextIndex.build(config), config)
 
         self.assertEqual(retriever.browse(path="serv")["concepts"], [])
+        self.assertEqual(retriever.search_context(query="auth", path_prefix="serv"), [])
+        self.assertEqual(retriever.search_sections(query="auth", path_prefix="serv"), [])
+        self.assertTrue(retriever.search_context(query="auth", path_prefix="services"))
+        self.assertTrue(retriever.search_sections(query="auth", path_prefix="services"))
         shallow = retriever.browse(path="", depth=1)
         self.assertTrue(all("/" not in item["concept_id"] for item in shallow["concepts"]))
         self.assertIn("services", shallow["directories"])
@@ -46,3 +51,11 @@ class RetrievalHardeningTests(unittest.TestCase):
         with self.assertRaises(OKFError) as raised:
             retriever.traverse_graph(concept_id="services/auth", depth=2)
         self.assertEqual(raised.exception.code, ErrorCode.INVALID_GRAPH_DEPTH)
+        with self.assertRaises(OKFError):
+            retriever.traverse_graph(concept_id="services/auth", depth=2, max_depth=5)
+        self.assertIsInstance(retriever.traverse_graph(concept_id="services/auth", max_depth=1), list)
+
+        zero_config = OKFContextConfig(root, max_graph_depth=0)
+        zero_depth = OKFRetriever(retriever.index, zero_config)
+        self.assertEqual(zero_depth.traverse_graph(concept_id="services/auth"), [])
+        self.assertEqual(create_okf_tools(zero_depth)["traverse_okf_graph"](concept_id="services/auth"), [])

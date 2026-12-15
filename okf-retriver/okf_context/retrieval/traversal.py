@@ -12,10 +12,12 @@ def traverse(
 ) -> list[GraphNode]:
     if direction not in {"incoming", "outgoing", "both"}:
         raise OKFError("invalid direction")
-    if depth < 0 or depth > max_depth:
+    if depth < 0 or (max_depth > 0 and depth > max_depth):
         raise OKFError("invalid graph depth", ErrorCode.INVALID_GRAPH_DEPTH)
     if limit < 1:
         raise OKFError("invalid limit", ErrorCode.INVALID_LIMIT)
+    if max_depth == 0:
+        return []
     frontier = {concept_id}
     seen = {concept_id}
     output: list[GraphNode] = []
