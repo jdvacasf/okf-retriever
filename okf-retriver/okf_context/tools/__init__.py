@@ -35,7 +35,7 @@ def _validated(name: str, description: str, retriever: Any, fn: Callable[..., An
                 "max_tokens": retriever.config.max_context_tokens,
                 "max_sections": retriever.config.max_search_limit,
             }
-            if key in maximums and value is not None and value > maximums[key]:
+            if key in maximums and value is not None and maximums[key] > 0 and value > maximums[key]:
                 raise ToolInputError(name, key, f"must be <= {maximums[key]}")
             if parameter.choices and value is not None and value not in parameter.choices:
                 raise ToolInputError(name, key, f"must be one of {parameter.choices}")

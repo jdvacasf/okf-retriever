@@ -35,6 +35,15 @@ class RetrievalService:
             return False
         return True
 
+    @staticmethod
+    def _matches_path_prefix(path: str, prefix: str | None) -> bool:
+        if not prefix:
+            return True
+        normalized = prefix.strip("/")
+        if not normalized:
+            return True
+        return path == normalized or path.startswith(f"{normalized}/")
+
     def search_context(self, query: str, *, types=None, tags=None, status=None, path_prefix=None, limit=None) -> list[SearchResult]:
         self._validate_query(query)
         limit = self._limit(limit)
@@ -52,7 +61,7 @@ class RetrievalService:
                 continue
             if status and concept.status not in status:
                 continue
-            if path_prefix and not concept.path.startswith(path_prefix):
+            if not self._matches_path_prefix(concept.path, path_prefix):
                 continue
             sections = [self.index.sections[item] for item in concept.section_ids]
             body = "\n".join(section.content for section in sections)
@@ -81,7 +90,7 @@ class RetrievalService:
             concept = self.index.concepts[section.concept_id]
             if not self._is_visible(concept):
                 continue
-            if path_prefix and not section.path.startswith(path_prefix):
+            if not self._matches_path_prefix(section.path, path_prefix):
                 continue
             if concept_ids and section.concept_id not in concept_ids:
                 continue
